@@ -1,0 +1,33 @@
+---
+// YouTube видео: първо само картинка и бутон; плейърът (youtube-nocookie.com) се зарежда при натискане.
+// Без JavaScript връзката води към видеото в YouTube.
+interface Props {
+  id: string;
+  title: string;
+}
+const { id, title } = Astro.props;
+---
+<figure class="yt">
+  <a class="yt-link" href={`https://www.youtube.com/watch?v=${id}`} data-yt={id} data-title={title}>
+    <img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" width="480" height="360" loading="lazy" />
+    <span class="yt-play" aria-hidden="true"></span>
+    <span class="sr-only">Пусни видеото „{title}“</span>
+  </a>
+  <figcaption>{title}</figcaption>
+</figure>
+
+<script>
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-yt]')) {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const f = document.createElement('iframe');
+      f.src = `https://www.youtube-nocookie.com/embed/${a.dataset.yt}?autoplay=1&rel=0`;
+      f.title = a.dataset.title ?? 'Видео';
+      f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      f.allowFullscreen = true;
+      f.className = 'yt-frame';
+      a.replaceWith(f);
+      f.focus();
+    });
+  }
+</script>

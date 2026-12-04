@@ -1,0 +1,49 @@
+---
+// Указател на авторите – генерира се от статиите, подреден по фамилия (Intl.Collator('bg')).
+import Base from '../layouts/Base.astro';
+import { load } from '../lib/data';
+import { authorsFrom, initial } from '../lib/authors';
+import { url } from '../lib/url';
+import { volLabel, pagesLabel, articlesCount } from '../lib/format';
+import { readerHref } from '../lib/pdf';
+
+const { articles } = await load();
+const authors = authorsFrom(articles);
+const letters = [...new Set(authors.map(initial))];
+---
+<Base title="Автори" description={`Указател на авторите в поредицата: ${authors.length} автори и ${articlesCount(articles.length)}, подредени по фамилия.`}>
+  <section class="page-head">
+    <div class="wrap">
+      <h1>Автори</h1>
+      <p class="lead muted">{authors.length} автори и {articlesCount(articles.length)} във всички томове, подредени по фамилия.</p>
+      <nav class="letters" aria-label="Азбучен указател">
+        {letters.map((l) => <a href={`#bukva-${l}`}>{l}</a>)}
+      </nav>
+    </div>
+  </section>
+  <div class="wrap" style="padding-bottom: clamp(48px, 7vw, 96px)">
+    {letters.map((l) => (
+      <section class="letter-group" id={`bukva-${l}`} aria-label={`Буква ${l}`}>
+        <h2 class="letter" aria-hidden="true">{l}</h2>
+        <ul class="people">
+          {authors.filter((au) => initial(au) === l).map((au) => (
+            <li id={au.id}>
+              <h3><span class="fam">{au.family}</span>, {au.given}</h3>
+              <ul class="works">
+                {au.articles.map((a) => (
+                  <li>
+                    <a class="ttl" href={url(`/statii/${a.id}/`)}>{a.data.title}</a>
+                    <span class="where">
+                      <a href={url(`/tom/${a.vol.data.number}/`)}>{volLabel(a.vol.data.number)}</a> ({a.vol.data.year}) · {pagesLabel(a.data.pages)} ·{' '}
+                      <a href={readerHref(a.vol.data, a.data.pages.from)}>Прочети в PDF<span class="sr-only">: {a.data.title}</span></a>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>

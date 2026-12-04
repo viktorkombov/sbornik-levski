@@ -1,0 +1,42 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import { url } from '../../lib/url';
+import { loadEvents, dateLabel } from '../../lib/events';
+
+const events = await loadEvents();
+const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+---
+<Base title="Галерия" description="Снимки и видео от конференциите, представянията на томовете и другите събития на музея.">
+  <section class="page-head">
+    <div class="wrap">
+      <h1>Галерия</h1>
+      <p class="lead muted">Снимки и видео от конференциите, представянията на томовете и другите събития.</p>
+    </div>
+  </section>
+  <div class="wrap" style="padding-bottom: clamp(48px, 7vw, 96px)">
+    {events.length === 0 ? (
+      <p class="muted">Все още няма публикувани събития.</p>
+    ) : (
+      <ul class="events">
+        {events.map((e) => (
+          <li>
+            <a href={url(`/galeria/${e.id}/`)}>
+              {e.cover && (
+                <Image src={e.cover.src} alt="" widths={[360, 720]} sizes="(min-width: 760px) 360px, 92vw" class="thumb" />
+              )}
+              <span class="ttl">{e.data.title}</span>
+            </a>
+            <span class="muted">
+              <time datetime={e.data.date.toISOString().slice(0, 10)}>{dateLabel(e.data.date)}</time>
+              {e.data.place && ` · ${e.data.place}`}
+            </span>
+            <span class="muted">
+              {[e.photos.length && n(e.photos.length, 'снимка', 'снимки'), e.data.videos.length && n(e.data.videos.length, 'видео', 'видеа')].filter(Boolean).join(' · ')}
+            </span>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Base>

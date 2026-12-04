@@ -1,59 +1,73 @@
 ---
 import { render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
-import { site, kinds } from '../../site';
+import { site } from '../../site';
 import { load } from '../../lib/data';
 import { url } from '../../lib/url';
-import { volLabel, pagesLabel, citation, roman } from '../../lib/format';
+import { volLabel, pagesLabel, citation, authorsLabel, invertedName } from '../../lib/format';
+import { readerHref, pdfHref, pdfSize } from '../../lib/pdf';
+import { ogImage } from '../../lib/og';
+import { loadEvents } from '../../lib/events';
+import YouTube from '../../components/YouTube.astro';
 
 export async function getStaticPaths() {
-  const { articles, discoveries } = await load();
-  return articles.map((a) => ({
-    params: { id: a.id },
-    props: { article: a, related: discoveries.filter((d) => d.art?.id === a.id) },
-  }));
+  const { articles } = await load();
+  return articles.map((a) => ({ params: { id: a.id }, props: { article: a } }));
 }
-const { article, related } = Astro.props;
+const { article } = Astro.props;
 const a = article.data;
 const v = article.vol.data;
 const { Content } = await render(article);
-const pdfUrl = a.pdf ? new URL(url(a.pdf), Astro.site).href : undefined;
-const description = a.abstract ?? `${a.authors.join(', ')}. ${a.title}. ${volLabel(v.number)}.`;
+const pdfAbs = new URL(url(v.pdf), Astro.site).href;
+const size = pdfSize(v);
+const authors = authorsLabel(a.authors);
+const authorsEn = a.authors.every((p) => p.en) ? a.authors.map((p) => p.en).join(', ') : undefined;
+const description = a.abstract ?? `${authors}. ${a.title}. ${volLabel(v.number)}: ${v.title}, ${pagesLabel(a.pages)}.`;
+const image = await ogImage(v.cover, Astro.site);
+// Видео от галерията, свързано с тази статия (поле article във videos на събитието).
+const videos = (await loadEvents()).flatMap((ev) =>
+  ev.data.videos.filter((x) => x.article?.id === article.id).map((x) => ({ ...x, event: ev })),
+);
 
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'ScholarlyArticle',
   headline: a.title,
   ...(a.titleEn && { alternativeHeadline: a.titleEn }),
-  author: a.authors.map((name) => ({ '@type': 'Person', name })),
+  author: a.authors.map((p) => ({ '@type': 'Person', name: `${p.given} ${p.family}`, givenName: p.given, familyName: p.family })),
   ...(a.abstract && { abstract: a.abstract }),
   ...(a.keywords.length && { keywords: a.keywords.join(', ') }),
-  ...(a.pages && { pageStart: a.pages.from, pageEnd: a.pages.to }),
-  ...(v.year && { datePublished: String(v.year) }),
+  pageStart: a.pages.from,
+  pageEnd: a.pages.to,
+  datePublished: String(v.year),
   inLanguage: 'bg',
   isPartOf: {
-    '@type': 'PublicationVolume',
-    volumeNumber: v.number,
-    isPartOf: { '@type': 'Periodical', name: site.title, ...(site.issn && { issn: site.issn }) },
+    '@type': 'Book',
+    name: v.title,
+    ...(v.isbn && { isbn: v.isbn }),
+    datePublished: String(v.year),
+    isPartOf: { '@type': 'BookSeries', name: site.series },
+    publisher: { '@type': 'Organization', name: site.publisher },
   },
-  publisher: { '@type': 'Organization', name: site.publisher },
   url: new URL(Astro.url.pathname, Astro.site).href,
 };
 ---
-<Base title={a.title} description={description} ogType="article">
+<Base title={a.title} description={description} ogType="article" image={image}>
   <Fragment slot="head">
     {/* Тагове за Google Scholar */}
     <meta name="citation_title" content={a.title} />
-    {a.authors.map((name) => <meta name="citation_author" content={name} />)}
-    <meta name="citation_journal_title" content={site.title} />
+    {a.authors.map((p) => <meta name="citation_author" content={invertedName(p)} />)}
+    <meta name="citation_publication_date" content={String(v.year)} />
+    <meta name="citation_journal_title" content={site.series} />
     <meta name="citation_volume" content={String(v.number)} />
-    {v.year && <meta name="citation_publication_date" content={String(v.year)} />}
-    {a.pages && <meta name="citation_firstpage" content={String(a.pages.from)} />}
-    {a.pages && <meta name="citation_lastpage" content={String(a.pages.to)} />}
+    {v.isbn && <meta name="citation_isbn" content={v.isbn} />}
     {site.issn && <meta name="citation_issn" content={site.issn} />}
-    {pdfUrl && <meta name="citation_pdf_url" content={pdfUrl} />}
+    <meta name="citation_firstpage" content={String(a.pages.from)} />
+    <meta name="citation_lastpage" content={String(a.pages.to)} />
+    <meta name="citation_pdf_url" content={pdfAbs} />
     <meta name="citation_language" content="bg" />
     <meta name="citation_publisher" content={site.publisher} />
+    {a.keywords.length > 0 && <meta name="citation_keywords" content={a.keywords.join('; ')} />}
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </Fragment>
 
@@ -62,41 +76,60 @@ const jsonLd = {
       <div class="wrap">
         <p class="crumbs">
           <a href={url(`/tom/${v.number}/`)}>{volLabel(v.number)}</a> · {pagesLabel(a.pages)} · <span style="color: var(--seal)">{a.theme}</span>
+          {a.section && <span class="muted"> · {a.section}</span>}
         </p>
         <h1 style="font-size: clamp(32px, 4.4vw, 52px)">{a.title}</h1>
-        <p style="font-size: 19px">{a.authors.join(', ')}</p>
+        <p style="font-size: 19px">{authors}</p>
       </div>
     </section>
     <div class="wrap two-col" style="padding-bottom: clamp(48px, 7vw, 96px)">
       <div class="body stack" style="gap: 32px">
-        <section class="stack">
-          <h2 class="eyebrow" style="font-family: var(--sans)">Резюме</h2>
-          <p class="prose">{a.abstract ?? '[РЕЗЮМЕ НА СТАТИЯТА — 3–4 изречения: въпрос, извори, основен извод]'}</p>
-        </section>
-        <section class="stack" lang="en">
-          <h2 class="eyebrow" style="font-family: var(--sans)">Abstract</h2>
-          {a.titleEn && <p style="font-family: var(--serif); font-size: 20px">{a.titleEn}</p>}
-          <p class="prose">{a.abstractEn ?? '[ENGLISH ABSTRACT]'}</p>
-        </section>
-        <p class="muted" style="font-size: 15px">
-          Ключови думи: {a.keywords.length ? a.keywords.join(', ') : '[КЛЮЧОВИ ДУМИ]'}
-        </p>
+        {a.abstract && (
+          <section class="stack">
+            <h2 class="eyebrow" style="font-family: var(--sans)">Резюме</h2>
+            <p class="prose">{a.abstract}</p>
+            {a.keywords.length > 0 && <p class="muted" style="font-size: 15px">Ключови думи: {a.keywords.join(', ')}</p>}
+          </section>
+        )}
+        {(a.titleEn || a.abstractEn) && (
+          <section class="stack" lang="en">
+            <h2 class="eyebrow" style="font-family: var(--sans)">Abstract</h2>
+            {a.titleEn && <p style="font-family: var(--serif); font-size: 20px">{a.titleEn}</p>}
+            {authorsEn && <p class="muted" style="font-size: 15px">{authorsEn}</p>}
+            {a.abstractEn && <p class="prose">{a.abstractEn}</p>}
+            {a.keywordsEn.length > 0 && <p class="muted" style="font-size: 15px">Keywords: {a.keywordsEn.join(', ')}</p>}
+          </section>
+        )}
+        {!a.abstract && !a.abstractEn && (
+          <p class="muted">Статията е без резюме. Пълният текст е в {volLabel(v.number)}, {pagesLabel(a.pages)}.</p>
+        )}
         <div class="prose"><Content /></div>
+        {videos.length > 0 && (
+          <section class="stack" aria-labelledby="video">
+            <h2 id="video" class="eyebrow" style="font-family: var(--sans)">Видео</h2>
+            {videos.map((x) => (
+              <div class="stack" style="gap: 8px">
+                <YouTube id={x.id} title={x.title} />
+                <p class="muted" style="font-size: 15px">
+                  От <a href={url(`/galeria/${x.event.id}/`)}>{x.event.data.title}</a>
+                </p>
+              </div>
+            ))}
+          </section>
+        )}
       </div>
       <aside>
-        {a.pdf ? <a class="btn" href={url(a.pdf)}>Пълен текст (PDF)</a> : <span class="muted">Пълен текст: [PDF]</span>}
+        <a class="btn primary" href={readerHref(v, a.pages.from)}>Прочети статията</a>
+        <a class="btn" href={pdfHref(v)} download>
+          Изтегли тома (PDF{size && `, ${size}`})
+        </a>
+        <p class="muted" style="font-size: 15px">
+          Статията е на {pagesLabel(a.pages)} в <a href={url(`/tom/${v.number}/`)}>{volLabel(v.number)}: {v.title}</a> ({v.place}, {v.year}).
+        </p>
         <div class="stack" style="gap: 8px">
           <span class="eyebrow">Как да цитирам</span>
           <p class="cite">{citation(a, v)}</p>
         </div>
-        {related.length > 0 && (
-          <div class="stack" style="gap: 8px">
-            <span class="eyebrow">Видео към статията</span>
-            {related.map((d) => (
-              <a href={url(`/otkritia/${d.id}/`)}>{d.data.title} ({kinds[d.data.kind][0].toLowerCase()})</a>
-            ))}
-          </div>
-        )}
       </aside>
     </div>
   </article>

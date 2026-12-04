@@ -1,0 +1,112 @@
+---
+import { render } from 'astro:content';
+import { Image, getImage } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import YouTube from '../../components/YouTube.astro';
+import { url } from '../../lib/url';
+import { loadEvents, dateLabel } from '../../lib/events';
+import { load } from '../../lib/data';
+
+export async function getStaticPaths() {
+  const events = await loadEvents();
+  return events.map((e) => ({ params: { id: e.id }, props: { event: e } }));
+}
+const { event } = Astro.props;
+const e = event.data;
+const { Content } = await render(event);
+const { articles } = await load();
+const articleById = new Map(articles.map((a) => [a.id, a]));
+
+// Голямата снимка за цял екран – до 2000 px по дългата страна.
+const photos = await Promise.all(
+  event.photos.map(async (p, i) => {
+    const big = await getImage({ src: p.src, width: Math.min(2000, p.src.width) });
+    const w = Number(big.attributes.width ?? p.src.width);
+    const h = Math.round((w * p.src.height) / p.src.width);
+    return { ...p, big: big.src, w, h, alt: p.caption ?? `Снимка ${i + 1} от „${e.title}“` };
+  }),
+);
+const image = event.cover ? new URL((await getImage({ src: event.cover.src, width: 1200, format: 'jpeg' })).src, Astro.site).href : undefined;
+---
+<Base title={e.title} description={`${e.title} – ${dateLabel(e.date)}${e.place ? `, ${e.place}` : ''}.`} image={image}>
+  <section class="page-head">
+    <div class="wrap">
+      <p class="crumbs"><a href={url('/galeria/')}>Галерия</a></p>
+      <h1 style="font-size: clamp(32px, 4.4vw, 52px)">{e.title}</h1>
+      <p class="muted">
+        <time datetime={e.date.toISOString().slice(0, 10)}>{dateLabel(e.date)}</time>{e.place && ` · ${e.place}`}
+      </p>
+      <div class="prose"><Content /></div>
+    </div>
+  </section>
+  <div class="wrap stack" style="gap: 48px; padding-bottom: clamp(48px, 7vw, 96px)">
+    {photos.length > 0 && (
+      <section class="stack" aria-labelledby="snimki">
+        <h2 id="snimki" class="eyebrow" style="font-family: var(--sans)">Снимки</h2>
+        <ul class="photos" id="photos">
+          {photos.map((p) => (
+            <li>
+              <a href={p.big} data-pswp-width={p.w} data-pswp-height={p.h} data-caption={p.caption}>
+                <Image src={p.src} alt={p.alt} widths={[300, 600]} sizes="(min-width: 760px) 300px, 46vw" />
+              </a>
+              {p.caption && <span class="cap">{p.caption}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+    {e.videos.length > 0 && (
+      <section class="stack" aria-labelledby="video">
+        <h2 id="video" class="eyebrow" style="font-family: var(--sans)">Видео</h2>
+        <div class="videos">
+          {e.videos.map((v) => {
+            const a = v.article && articleById.get(v.article.id);
+            return (
+              <div class="stack" style="gap: 8px">
+                <YouTube id={v.id} title={v.title} />
+                {a && <p class="muted" style="font-size: 15px">Свързана статия: <a href={url(`/statii/${a.id}/`)}>{a.data.title}</a></p>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    )}
+  </div>
+</Base>
+
+<script>
+  // Преглед на цял екран (PhotoSwipe). Без JavaScript всяка миниатюра води към голямата снимка.
+  import PhotoSwipeLightbox from 'photoswipe/lightbox';
+  import 'photoswipe/style.css';
+
+  if (document.querySelector('#photos')) {
+    const lightbox = new PhotoSwipeLightbox({
+      gallery: '#photos',
+      children: 'a',
+      pswpModule: () => import('photoswipe'),
+      closeTitle: 'Затвори (Esc)',
+      zoomTitle: 'Увеличи',
+      arrowPrevTitle: 'Предишна',
+      arrowNextTitle: 'Следваща',
+      errorMsg: 'Снимката не може да се зареди.',
+      indexIndicatorSep: ' от ',
+    });
+    // Надпис под снимката на цял екран.
+    lightbox.on('uiRegister', () => {
+      lightbox.pswp!.ui!.registerElement({
+        name: 'caption',
+        order: 9,
+        isButton: false,
+        appendTo: 'root',
+        onInit: (el, pswp) => {
+          pswp.on('change', () => {
+            const a = pswp.currSlide?.data.element as HTMLElement | undefined;
+            el.textContent = a?.dataset.caption ?? '';
+            el.hidden = !el.textContent;
+          });
+        },
+      });
+    });
+    lightbox.init();
+  }
+</script>

@@ -1,10 +1,14 @@
 ---
 import { render } from 'astro:content';
+import { Image } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import { site } from '../../site';
 import { load } from '../../lib/data';
 import { url } from '../../lib/url';
-import { volLabel, pagesLabel } from '../../lib/format';
+import { volLabel, pagesLabel, authorsLabel, articlesCount, fullName } from '../../lib/format';
+import { readerHref, pdfHref, pdfSize } from '../../lib/pdf';
+import { authorsFrom } from '../../lib/authors';
+import { ogImage } from '../../lib/og';
 
 export async function getStaticPaths() {
   const { volumes, articles } = await load();
@@ -14,34 +18,137 @@ export async function getStaticPaths() {
   }));
 }
 const { volume, articles } = Astro.props;
+const v = volume.data;
 const { Content } = await render(volume);
-const label = volLabel(volume.data.number);
+const label = volLabel(v.number);
+const size = pdfSize(v);
+const authors = authorsFrom(articles);
+const image = await ogImage(v.cover, Astro.site);
+
+// Съдържание: статии и останалите части (уводни думи, списък на авторите) по страници, групирани по раздели.
+type Entry =
+  | { kind: 'article'; a: (typeof articles)[number]; from: number; section?: string }
+  | { kind: 'extra'; x: (typeof v.extras)[number]; from: number; section?: string };
+const entries: Entry[] = [
+  ...articles.map((a) => ({ kind: 'article' as const, a, from: a.data.pages.from, section: a.data.section })),
+  ...v.extras.map((x) => ({ kind: 'extra' as const, x, from: x.pages.from })),
+].sort((p, q) => p.from - q.from);
+const groups: { section?: string; items: Entry[] }[] = [];
+for (const e of entries) {
+  const last = groups[groups.length - 1];
+  // Частите без раздел (напр. списъкът на авторите накрая) остават в групата преди тях.
+  if (!last || (e.section && e.section !== last.section)) groups.push({ section: e.section, items: [e] });
+  else last.items.push(e);
+}
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Book',
+  name: v.title,
+  ...(v.subtitle && { alternativeHeadline: v.subtitle }),
+  ...(v.isbn && { isbn: v.isbn }),
+  bookFormat: 'https://schema.org/EBook',
+  datePublished: String(v.year),
+  inLanguage: 'bg',
+  volumeNumber: v.number,
+  isPartOf: { '@type': 'BookSeries', name: site.series },
+  publisher: { '@type': 'Organization', name: site.publisher },
+  ...(v.editors.length && {
+    editor: [...new Set(v.editors.flatMap((e) => e.names))].map((name) => ({ '@type': 'Person', name })),
+  }),
+  url: new URL(Astro.url.pathname, Astro.site).href,
+  ...(image && { image }),
+};
 ---
-<Base title={label} description={`Съдържание на ${label} от ${site.title}.`}>
+<Base title={`${label}: ${v.title}`} description={v.intro} image={image}>
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   <section class="page-head">
     <div class="wrap">
       <p class="crumbs"><a href={url('/#katalog')}>Всички томове</a></p>
-      <h1>{label}</h1>
-      <p class="muted">{site.city}, {volume.data.year ?? '[ГОДИНА]'} · {articles.length} статии</p>
+      <p class="eyebrow">{site.series} · {label}</p>
+      <h1 style="font-size: clamp(32px, 4.4vw, 52px)">{v.title}</h1>
+      {v.subtitle && <p class="lead">{v.subtitle}</p>}
+      <p class="muted">{v.place}, {v.year} · {articlesCount(articles.length)}{v.isbn && ` · ISBN ${v.isbn}`}</p>
     </div>
   </section>
-  <div class="wrap two-col" style="padding-bottom: clamp(48px, 7vw, 96px)">
-    <div class="body">
-      <ol class="toc">
-        {articles.map((a) => (
-          <li>
-            <span>
-              <a href={url(`/statii/${a.id}/`)}>{a.data.title}</a>
-              <span class="who">{a.data.authors.join(', ')}</span>
-            </span>
-            <span class="pp">{pagesLabel(a.data.pages)}</span>
-          </li>
+  <div class="wrap two-col vol" style="padding-bottom: clamp(48px, 7vw, 96px)">
+    <div class="body stack" style="gap: 40px">
+      <section class="stack" aria-labelledby="za-toma">
+        <h2 id="za-toma" class="eyebrow" style="font-family: var(--sans)">За тома</h2>
+        <p class="prose" style="font-size: 18px">{v.intro}</p>
+        <div class="prose"><Content /></div>
+      </section>
+      <section class="stack" style="gap: 20px" aria-labelledby="sadarzhanie">
+        <h2 id="sadarzhanie">Съдържание</h2>
+        {groups.map((g) => (
+          <div class="stack" style="gap: 10px">
+            {g.section && <h3 class="toc-section">{g.section}</h3>}
+            <ol class="toc">
+              {g.items.map((e) => (
+                <li>
+                  {e.kind === 'article' ? (
+                    <span>
+                      <a href={url(`/statii/${e.a.id}/`)}>{e.a.data.title}</a>
+                      <span class="who">{authorsLabel(e.a.data.authors)}</span>
+                    </span>
+                  ) : (
+                    <span>
+                      <a href={readerHref(v, e.x.pages.from)}>{e.x.title}</a>
+                      {e.x.author && <span class="who">{e.x.author}</span>}
+                    </span>
+                  )}
+                  <span class="pp">
+                    {pagesLabel(e.kind === 'article' ? e.a.data.pages : e.x.pages)} ·{' '}
+                    <a class="pdf" href={readerHref(v, e.from)}>
+                      PDF<span class="sr-only">: {e.kind === 'article' ? e.a.data.title : e.x.title}</span>
+                    </a>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
         ))}
-      </ol>
+      </section>
     </div>
     <aside>
-      <div class="prose"><Content /></div>
-      {volume.data.pdf && <a class="btn" href={url(volume.data.pdf)}>Целият том (PDF)</a>}
+      {v.cover && (
+        <Image
+          class="cover"
+          src={v.cover}
+          widths={[320, 640]}
+          sizes="(min-width: 900px) 320px, 70vw"
+          alt={`Корица на ${label}: ${v.title}`}
+          loading="eager"
+        />
+      )}
+      <div class="stack" style="gap: 12px; width: 100%">
+        <a class="btn primary" href={readerHref(v)}>Прочети тома</a>
+        <a class="btn" href={pdfHref(v)} download>Изтегли PDF{size && ` (${size})`}</a>
+      </div>
+      {v.editors.length > 0 && (
+        <dl class="credits">
+          {v.editors.map((e) => (
+            <div>
+              <dt>{e.role}</dt>
+              <dd>{e.names.join(', ')}</dd>
+            </div>
+          ))}
+          {v.publisher && (
+            <div>
+              <dt>Издател</dt>
+              <dd>{v.publisher}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      <div class="stack" style="gap: 8px">
+        <h2 class="eyebrow" style="font-family: var(--sans)">Автори в тома</h2>
+        <ul class="vol-authors">
+          {authors.map((au) => (
+            <li><a href={url(`/avtori/#${au.id}`)}>{fullName(au)}</a></li>
+          ))}
+        </ul>
+      </div>
     </aside>
   </div>
 </Base>

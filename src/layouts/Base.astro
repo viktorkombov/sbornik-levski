@@ -8,15 +8,18 @@ interface Props {
   title?: string;
   description?: string;
   ogType?: string;
+  // Абсолютен адрес на картинка за споделяне (напр. корицата на тома, вж. lib/og.ts).
+  image?: string;
 }
-const { title, description = site.description, ogType = 'website' } = Astro.props;
+const { title, description = site.description, ogType = 'website', image } = Astro.props;
 const fullTitle = title ? `${title} · ${site.title}` : site.title;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const path = Astro.url.pathname;
 const nav = [
   ['/#katalog', 'Томове', '/tom/'],
-  ['/otkritia/', 'Открития', '/otkritia/'],
-  ['/za-avtori/', 'За автори', '/za-avtori/'],
+  ['/avtori/', 'Автори', '/avtori/'],
+  ['/galeria/', 'Галерия', '/galeria/'],
+  ['/za-avtori/', 'Указания за автори', '/za-avtori/'],
   ['/redkolegia/', 'Редколегия', '/redkolegia/'],
   ['#kontakti', 'Контакти', '—'],
 ];
@@ -36,6 +39,7 @@ const nav = [
     <meta property="og:url" content={canonical} />
     <meta property="og:site_name" content={site.title} />
     <meta property="og:locale" content="bg_BG" />
+    {image && <meta property="og:image" content={image} />}
     <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
     <link rel="sitemap" href={url('/sitemap-index.xml')} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -70,8 +74,9 @@ const nav = [
         </div>
         <div class="stack" style="gap: 6px">
           <a href={url('/#katalog')}>Каталог на статиите</a>
-          <a href={url('/otkritia/')}>Открития</a>
-          <a href={url('/za-avtori/')}>За автори</a>
+          <a href={url('/avtori/')}>Автори</a>
+          <a href={url('/galeria/')}>Галерия</a>
+          <a href={url('/za-avtori/')}>Указания за автори</a>
         </div>
         <div class="stack" style="gap: 6px">
           <span>ISSN {or(site.issn, 'ISSN')}</span>

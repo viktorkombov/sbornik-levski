@@ -1,0 +1,103 @@
+---
+// Четене на тома в сайта: PDF.js (public/pdfjs/) във вграден прозорец.
+// Адрес: /tom/N/chetene/#page=X – X е страницата в PDF файла (печатна страница + pdfPageOffset).
+import '../../../styles/global.css';
+import { site } from '../../../site';
+import { load } from '../../../lib/data';
+import { url } from '../../../lib/url';
+import { volLabel, pagesLabel, authorsLabel } from '../../../lib/format';
+import { pdfHref, pdfPage, pdfSize } from '../../../lib/pdf';
+
+export async function getStaticPaths() {
+  const { volumes, articles } = await load();
+  return volumes.map((v) => ({
+    params: { number: String(v.data.number) },
+    props: { volume: v, articles: articles.filter((a) => a.vol.id === v.id) },
+  }));
+}
+const { volume, articles } = Astro.props;
+const v = volume.data;
+const label = volLabel(v.number);
+const viewer = `${url('/pdfjs/web/viewer.html')}?file=${encodeURIComponent(url(v.pdf))}`;
+const size = pdfSize(v);
+const toc = [
+  ...v.extras.map((x) => ({ title: x.title, who: x.author, pages: x.pages })),
+  ...articles.map((a) => ({ title: a.data.title, who: authorsLabel(a.data.authors), pages: a.data.pages })),
+].sort((a, b) => a.pages.from - b.pages.from);
+---
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{`${label}: ${v.title} – четене · ${site.title}`}</title>
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={new URL(url(`/tom/${v.number}/`), Astro.site)} />
+    <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&display=swap"
+    />
+  </head>
+  <body class="reader">
+    <header class="night reader-bar">
+      <a href={url(`/tom/${v.number}/`)}>← {label}</a>
+      <span class="title">{v.title}</span>
+      <details class="reader-toc">
+        <summary>Съдържание</summary>
+        <ol>
+          {toc.map((x) => (
+            <li>
+              <a href={`#page=${pdfPage(v, x.pages.from)}`}>
+                <span class="t">{x.title}</span>
+                <span class="w">{x.who && `${x.who} · `}{pagesLabel(x.pages)}</span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </details>
+      <a href={pdfHref(v)} download>Изтегли PDF{size && ` (${size})`}</a>
+    </header>
+    <script is:inline define:vars={{ viewer }}>
+      // Настройки на PDF.js преди да започне: български език, без запомнени предпочитания,
+      // миниатюрите отворени на широк екран. Събитието идва от вградения прозорец.
+      document.addEventListener('webviewerloaded', (e) => {
+        const win = e.detail && e.detail.source;
+        if (!win || !win.PDFViewerApplicationOptions) return;
+        const opts = win.PDFViewerApplicationOptions;
+        opts.set('disablePreferences', true);
+        opts.set('localeProperties', { lang: 'bg' });
+        opts.set('sidebarViewOnLoad', matchMedia('(min-width: 960px)').matches ? 1 : 0);
+        const app = win.PDFViewerApplication;
+        app.initializedPromise.then(() => {
+          // Адресът следва текущата страница, за да може да се сподели.
+          app.eventBus.on('pagechanging', (evt) => history.replaceState(null, '', `#page=${evt.pageNumber}`));
+        });
+        window.addEventListener('hashchange', () => {
+          const n = pageFromHash();
+          if (n && app.pdfDocument) app.page = n;
+        });
+      });
+      const pageFromHash = () => {
+        const m = /^#page=(\d{1,4})$/.exec(location.hash);
+        return m ? Number(m[1]) : 0;
+      };
+      window.addEventListener('DOMContentLoaded', () => {
+        const frame = document.getElementById('reader');
+        const n = pageFromHash();
+        frame.src = viewer + (n ? `#page=${n}` : '');
+        // Избор от съдържанието затваря списъка.
+        const toc = document.querySelector('.reader-toc');
+        toc.addEventListener('click', (e) => { if (e.target.closest('a')) toc.open = false; });
+      });
+    </script>
+    <iframe id="reader" class="reader-frame" title={`${label}: ${v.title} (PDF)`} allow="fullscreen"></iframe>
+    <noscript>
+      <p class="reader-noscript">
+        Четенето в сайта изисква JavaScript. <a href={pdfHref(v)}>Отворете PDF файла направо</a>.
+      </p>
+    </noscript>
+  </body>
+</html>

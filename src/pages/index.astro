@@ -1,61 +1,98 @@
 ---
+import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
-import Player from '../components/Player.astro';
-import DiscoveryCard from '../components/DiscoveryCard.astro';
-import { site, themes, kinds } from '../site';
+import { site, themes } from '../site';
 import { load } from '../lib/data';
-import { volLabel, pagesLabel, citation } from '../lib/format';
+import { volLabel, pagesLabel, citation, authorsLabel, articlesCount } from '../lib/format';
 import { url } from '../lib/url';
+import { ogImage } from '../lib/og';
 
-const { volumes, articles, discoveries } = await load();
-const [featured, ...rest] = discoveries;
-const spineHeights = [290, 310, 275, 300, 285];
+const { volumes, articles } = await load();
+const latest = volumes[volumes.length - 1];
+const image = await ogImage(latest?.data.cover, Astro.site);
+const count = (id: string) => articles.filter((a) => a.vol.id === id).length;
 
 const jsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'Periodical',
-  name: site.title,
-  ...(site.issn && { issn: site.issn }),
+  '@type': 'BookSeries',
+  name: site.series,
   publisher: { '@type': 'Museum', name: site.publisher, address: site.city },
   inLanguage: 'bg',
   url: new URL(url('/'), Astro.site).href,
+  hasPart: volumes.map((v) => ({
+    '@type': 'Book',
+    name: v.data.title,
+    volumeNumber: v.data.number,
+    datePublished: String(v.data.year),
+    ...(v.data.isbn && { isbn: v.data.isbn }),
+    url: new URL(url(`/tom/${v.data.number}/`), Astro.site).href,
+  })),
 };
 ---
-<Base>
+<Base image={image}>
   <script slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
 
   <section class="night hero">
     <div class="wrap">
       <div class="hero-text">
-        <div class="eyebrow">Научна поредица · {site.city}</div>
+        <div class="eyebrow">Научна поредица „{site.series}“ · {site.city}</div>
         <h1>{site.title}</h1>
         <p class="lead muted">{site.description}</p>
         <div class="hero-actions">
-          <a class="btn primary" href="#katalog">Разгледай томовете</a>
-          <a href={url('/za-avtori/')} style="color: var(--on-night)">Указания за авторите</a>
+          <a class="btn primary" href="#katalog">Разгледай статиите</a>
+          <a href={url('/avtori/')} style="color: var(--on-night)">Автори</a>
+          <a href={url('/za-avtori/')} style="color: var(--on-night)">Указания за автори</a>
         </div>
       </div>
       <div class="shelf-box">
-        <div class="shelf">
-          {volumes.map((v, i) => (
-            <a
-              class="spine"
-              href={url(`/tom/${v.data.number}/`)}
-              data-vol={v.id}
-              data-label={`${volLabel(v.data.number)} · ${v.data.year ?? '[ГОДИНА]'} · ${articles.filter((a) => a.vol.id === v.id).length} статии`}
-              style={`height: ${spineHeights[i % spineHeights.length]}px; background: ${v.data.spineColor}`}
-            >
-              <span class="t">{volLabel(v.data.number)}</span>
-              <span class="y">{v.data.year ?? '[ГОД.]'}</span>
-            </a>
-          ))}
-          <div class="spine next" aria-hidden="true"><span class="t">[СЛЕДВАЩ ТОМ]</span></div>
+        <div class="shelf" role="group" aria-label="Томовете на рафта">
+          {volumes.map((v) => {
+            const d = v.data;
+            const r = d.spine ? d.spine.width / d.spine.height : 0.12;
+            const rc = d.cover ? d.cover.width / d.cover.height : 0.7;
+            return (
+              <button
+                class="book"
+                type="button"
+                data-vol={v.id}
+                aria-pressed="false"
+                aria-controls="shelf-info"
+                aria-label={`${volLabel(d.number)} · ${d.year} – ${d.title}`}
+                style={`--r: ${r.toFixed(4)}; --rc: ${rc.toFixed(4)}; --c: ${d.spineColor}`}
+              >
+                <span class="b3d" aria-hidden="true">
+                  {d.spine ? (
+                    <Image class="face spine-face" src={d.spine} alt="" height={380} densities={[1, 2]} loading="eager" />
+                  ) : (
+                    <span class="face spine-face plain"><span>{d.title}</span></span>
+                  )}
+                  {d.cover && <Image class="face cover-face" src={d.cover} alt="" width={270} densities={[1, 2]} />}
+                </span>
+                <span class="lbl" aria-hidden="true">{volLabel(d.number)}<span class="sep"> · </span><span class="yr">{d.year}</span></span>
+              </button>
+            );
+          })}
         </div>
-        <div class="shelf-caption">
-          <span id="shelf-text" data-default={`Изберете том от рафта · общо ${articles.length} статии`}>
-            Изберете том от рафта · общо {articles.length} статии
-          </span>
-          <a id="shelf-link" href="#katalog">Към съдържанието</a>
+        <div class="shelf-info" id="shelf-info" aria-live="polite">
+          <div data-panel="">
+            <p>Изберете том от рафта, за да видите представянето му · {volumes.length} тома, {articlesCount(articles.length)}.</p>
+            <p class="vol-links">
+              {volumes.map((v, i) => (
+                <>{i > 0 && ' · '}<a href={url(`/tom/${v.data.number}/`)}>{volLabel(v.data.number)} ({v.data.year})</a></>
+              ))}
+            </p>
+          </div>
+          {volumes.map((v) => (
+            <div data-panel={v.id} hidden>
+              <p class="eyebrow">{volLabel(v.data.number)} · {v.data.year} · {articlesCount(count(v.id))}</p>
+              <h2 class="shelf-title">{v.data.title}</h2>
+              <p class="intro">{v.data.intro}</p>
+              <div class="hero-actions">
+                <a class="btn primary" href={url(`/tom/${v.data.number}/`)}>Повече за сборника</a>
+                <button class="btn" type="button" data-toc={v.id}>Съдържание</button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -63,7 +100,7 @@ const jsonLd = {
 
   <section class="wrap section" id="katalog">
     <div class="stack" style="margin-bottom: 36px">
-      <h2>Каталог на статиите</h2>
+      <h2 id="katalog-title" tabindex="-1">Каталог на статиите</h2>
     </div>
     <div class="filters">
       <div class="row">
@@ -74,9 +111,9 @@ const jsonLd = {
           ))}
         </div>
         <label class="search">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4D5A63" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <svg class="muted" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
           <span class="sr-only">Търсене в каталога</span>
-          <input id="q" type="search" placeholder="Автор, заглавие или тема" autocomplete="off" />
+          <input id="q" type="search" placeholder="Автор, заглавие или ключова дума" autocomplete="off" />
         </label>
       </div>
       <div class="chips" role="group" aria-label="Тема">
@@ -93,13 +130,13 @@ const jsonLd = {
         <li
           data-vol={a.vol.id}
           data-theme={a.data.theme}
-          data-text={[a.data.title, a.data.titleEn, ...a.data.authors, a.data.theme, ...a.data.keywords].filter(Boolean).join(' ').toLowerCase()}
+          data-text={[a.data.title, a.data.titleEn, authorsLabel(a.data.authors), a.data.theme, ...a.data.keywords, ...a.data.keywordsEn].filter(Boolean).join(' ').toLowerCase()}
         >
           <details name="article">
             <summary>
               <span class="main">
                 <span class="ttl">{a.data.title}</span>
-                <span class="auth">{a.data.authors.join(', ')}</span>
+                <span class="auth">{authorsLabel(a.data.authors)}</span>
               </span>
               <span class="meta">
                 <span>{volLabel(a.vol.data.number)} · {pagesLabel(a.data.pages)}</span>
@@ -109,8 +146,12 @@ const jsonLd = {
             </summary>
             <div class="more">
               <div>
-                <span class="eyebrow">Резюме</span>
-                <p>{a.data.abstract ?? '[РЕЗЮМЕ НА СТАТИЯТА]'}</p>
+                {a.data.abstract && (
+                  <>
+                    <span class="eyebrow">Резюме</span>
+                    <p>{a.data.abstract}</p>
+                  </>
+                )}
                 <a class="btn" href={url(`/statii/${a.id}/`)}>Към статията</a>
               </div>
               <div>
@@ -128,49 +169,19 @@ const jsonLd = {
     </div>
     <p class="count" id="count" data-total={articles.length}>Показани {articles.length} от {articles.length} статии</p>
   </section>
-
-  {featured && (
-    <section class="night">
-      <div class="wrap section stack" style="gap: 36px">
-        <div class="split">
-          <div class="stack" style="flex: 1 1 420px; min-width: 0; gap: 10px">
-            <h2>Открития</h2>
-            <p class="muted" style="max-width: 40em">Кратки филми за конкретна находка — документ, реликва или място. Всяко видео води към публикацията си в сборника.</p>
-          </div>
-          <a class="btn" href={url('/otkritia/')}>Всички открития</a>
-        </div>
-        <div class="feature">
-          <Player youtubeId={featured.data.youtubeId} title={featured.data.title} />
-          <div class="info">
-            <span class="eyebrow">{kinds[featured.data.kind][0]}</span>
-            <h3 style="font-size: 30px; line-height: 1.15">{featured.data.title}</h3>
-            <p class="muted">{featured.data.summary}</p>
-            <a class="btn" href={url(`/otkritia/${featured.id}/`)}>Към откритието</a>
-          </div>
-        </div>
-        {rest.length > 0 && (
-          <div class="cards">
-            {rest.slice(0, 4).map((d) => (
-              <DiscoveryCard id={d.id} title={d.data.title} kind={d.data.kind} youtubeId={d.data.youtubeId} />
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  )}
 </Base>
 
 <script>
-  // Филтриране на каталога. Без JavaScript списъкът си остава пълен и четим.
+  // Рафт и филтриране на каталога. Без JavaScript рафтът показва връзки към томовете,
+  // а каталогът си остава пълен и четим.
   const state = { vol: 'all', theme: 'all', q: '' };
   const items = [...document.querySelectorAll<HTMLLIElement>('#articles > li')];
   const chips = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
-  const spines = [...document.querySelectorAll<HTMLAnchorElement>('.spine[data-vol]')];
+  const books = [...document.querySelectorAll<HTMLButtonElement>('.book')];
+  const panels = [...document.querySelectorAll<HTMLElement>('[data-panel]')];
   const q = document.querySelector<HTMLInputElement>('#q')!;
   const empty = document.querySelector<HTMLElement>('#empty')!;
   const count = document.querySelector<HTMLElement>('#count')!;
-  const shelfText = document.querySelector<HTMLElement>('#shelf-text')!;
-  const shelfLink = document.querySelector<HTMLAnchorElement>('#shelf-link')!;
 
   function render() {
     let shown = 0;
@@ -185,28 +196,31 @@ const jsonLd = {
     for (const c of chips) {
       c.setAttribute('aria-pressed', String(state[c.dataset.filter as 'vol' | 'theme'] === c.dataset.value));
     }
-    let picked: HTMLAnchorElement | undefined;
-    for (const s of spines) {
-      const on = s.dataset.vol === state.vol;
-      if (on) { s.setAttribute('aria-current', 'true'); picked = s; } else s.removeAttribute('aria-current');
-    }
-    shelfText.textContent = picked ? picked.dataset.label! : shelfText.dataset.default!;
-    shelfLink.textContent = picked ? 'Страница на тома' : 'Към съдържанието';
-    shelfLink.href = picked ? picked.href : '#katalog';
     empty.hidden = shown > 0;
     count.textContent = `Показани ${shown} от ${count.dataset.total} статии`;
+  }
+
+  // Рафт: избраният том се обръща с корицата напред и показва представянето си.
+  function pick(id: string) {
+    for (const b of books) b.setAttribute('aria-pressed', String(b.dataset.vol === id));
+    for (const p of panels) p.hidden = p.dataset.panel !== id;
+  }
+  for (const b of books) {
+    b.addEventListener('click', () => pick(b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.vol!));
+  }
+  for (const t of document.querySelectorAll<HTMLButtonElement>('[data-toc]')) {
+    t.addEventListener('click', () => {
+      state.vol = t.dataset.toc!;
+      render();
+      // Фокусът отива на каталога – и за потребители на клавиатура и екранни четци.
+      document.querySelector<HTMLElement>('#katalog-title')!.focus({ preventScroll: true });
+      document.querySelector('#katalog')!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
   }
 
   for (const c of chips) {
     c.addEventListener('click', () => {
       state[c.dataset.filter as 'vol' | 'theme'] = c.dataset.value!;
-      render();
-    });
-  }
-  for (const s of spines) {
-    s.addEventListener('click', (e) => {
-      e.preventDefault();
-      state.vol = state.vol === s.dataset.vol ? 'all' : s.dataset.vol!;
       render();
     });
   }
