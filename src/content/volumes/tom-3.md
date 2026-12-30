@@ -12,9 +12,9 @@ editors:
   - { role: "Научен рецензент", names: ["доц. д-р Христо Беров"] }
 pdf: /pdf/tom-3.pdf
 pdfPageOffset: 0
-# Корицата е временна: малкото черно-бяло изображение от с. 383 на том 4 (346×501 px).
-# Когато има файл за печат: node scripts/koritsa.mjs <изображение> 3 – и добавете spine.
+# Корица и гръбче – изрязани от файла за печат на корицата (без обрезите).
 cover: ../../assets/covers/tom-3-front.jpg
+spine: ../../assets/covers/tom-3-spine.jpg
 spineColor: "#777d71"
 extras:
   - { title: "Списък на авторите", pages: { from: 281, to: 282 } }

@@ -84,7 +84,7 @@ p { margin: 0; text-wrap: pretty; }
 .shelf-box { flex: 0 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
 
 /* Рафт: гръбчетата са изрязани от кориците; избраният том се обръща с лицето напред. */
-.shelf { --book-h: 330px; display: flex; align-items: flex-end; gap: 8px; padding: 28px 6px 0; scrollbar-width: thin; scrollbar-color: var(--on-night-muted) transparent; border-bottom: 6px solid var(--night-line); overflow-x: auto; overflow-y: hidden; }
+.shelf { --book-h: 330px; display: flex; align-items: flex-end; gap: 6px; padding: 28px 6px 0; scrollbar-width: thin; scrollbar-color: var(--on-night-muted) transparent; border-bottom: 6px solid var(--night-line); overflow-x: auto; overflow-y: hidden; }
 .book { --ws: calc(var(--book-h) * var(--r)); --wc: calc(var(--book-h) * var(--rc)); flex: 0 0 auto; width: var(--ws); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 0 8px; border: 0; background: none; color: var(--on-night-muted); perspective: 1600px; transition: width 0.6s ease; }
 .book .b3d { position: relative; display: block; width: var(--ws); height: var(--book-h); transform-style: preserve-3d; transform-origin: right center; transition: transform 0.6s ease, translate 0.25s ease; }
 .book .face { position: absolute; top: 0; display: block; height: 100%; backface-visibility: hidden; }

@@ -12,8 +12,9 @@ editors:
   - { role: "Научен рецензент", names: ["доц. д-р Христо Беров"] }
 pdf: /pdf/tom-4.pdf
 pdfPageOffset: 0
-# Няма изображение на корицата. Когато има файл за печат: node scripts/koritsa.mjs <изображение> 4 –
-# и добавете cover и spine.
+# Корица и гръбче – изрязани от файла за печат на корицата (без обрезите).
+cover: ../../assets/covers/tom-4-front.jpg
+spine: ../../assets/covers/tom-4-spine.jpg
 spineColor: "#777d71"
 extras:
   - { title: "Уводни думи", author: "Дора Чаушева", pages: { from: 5, to: 6 } }
