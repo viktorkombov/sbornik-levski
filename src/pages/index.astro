@@ -5,6 +5,7 @@ import { site, themes } from '../site';
 import { load } from '../lib/data';
 import { volLabel, pagesLabel, citation, authorsLabel, articlesCount } from '../lib/format';
 import { url } from '../lib/url';
+import { normalize } from '../lib/search';
 import { ogImage } from '../lib/og';
 
 const { volumes, articles } = await load();
@@ -66,7 +67,11 @@ const jsonLd = {
                   ) : (
                     <span class="face spine-face plain"><span>{d.title}</span></span>
                   )}
-                  {d.cover && <Image class="face cover-face" src={d.cover} alt="" width={270} densities={[1, 2]} />}
+                  {d.cover ? (
+                    <Image class="face cover-face" src={d.cover} alt="" width={270} densities={[1, 2]} />
+                  ) : (
+                    <span class="face cover-face plain"><span>{volLabel(d.number)}</span><strong>{d.title}</strong><span>{d.year}</span></span>
+                  )}
                 </span>
                 <span class="lbl" aria-hidden="true">{volLabel(d.number)}<span class="sep"> · </span><span class="yr">{d.year}</span></span>
               </button>
@@ -116,6 +121,7 @@ const jsonLd = {
           <input id="q" type="search" placeholder="Автор, заглавие или ключова дума" autocomplete="off" />
         </label>
       </div>
+      <p class="muted" id="q-note" role="status" hidden></p>
       <div class="chips" role="group" aria-label="Тема">
         <span class="muted" style="font-size: 14px; margin-right: 6px">Тема:</span>
         <button class="chip" type="button" data-filter="theme" data-value="all" aria-pressed="true">Всички</button>
@@ -130,7 +136,7 @@ const jsonLd = {
         <li
           data-vol={a.vol.id}
           data-theme={a.data.theme}
-          data-text={[a.data.title, a.data.titleEn, authorsLabel(a.data.authors), a.data.theme, ...a.data.keywords, ...a.data.keywordsEn].filter(Boolean).join(' ').toLowerCase()}
+          data-text={normalize([a.data.title, a.data.titleEn, authorsLabel(a.data.authors), a.data.theme, ...a.data.keywords, ...a.data.keywordsEn].filter(Boolean).join(' '))}
         >
           <details name="article">
             <summary>
@@ -172,14 +178,18 @@ const jsonLd = {
 </Base>
 
 <script>
+  import { readQuery } from '../lib/search';
+
   // Рафт и филтриране на каталога. Без JavaScript рафтът показва връзки към томовете,
   // а каталогът си остава пълен и четим.
-  const state = { vol: 'all', theme: 'all', q: '' };
+  const state = { vol: 'all', theme: 'all', terms: [] as string[] };
   const items = [...document.querySelectorAll<HTMLLIElement>('#articles > li')];
+  const texts = items.map((li) => li.dataset.text!);
   const chips = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
   const books = [...document.querySelectorAll<HTMLButtonElement>('.book')];
   const panels = [...document.querySelectorAll<HTMLElement>('[data-panel]')];
   const q = document.querySelector<HTMLInputElement>('#q')!;
+  const note = document.querySelector<HTMLElement>('#q-note')!;
   const empty = document.querySelector<HTMLElement>('#empty')!;
   const count = document.querySelector<HTMLElement>('#count')!;
 
@@ -189,7 +199,7 @@ const jsonLd = {
       const ok =
         (state.vol === 'all' || li.dataset.vol === state.vol) &&
         (state.theme === 'all' || li.dataset.theme === state.theme) &&
-        (!state.q || li.dataset.text!.includes(state.q));
+        (!state.terms.length || state.terms.some((t) => li.dataset.text!.includes(t)));
       li.hidden = !ok;
       if (ok) shown++;
     }
@@ -224,9 +234,16 @@ const jsonLd = {
       render();
     });
   }
-  q.addEventListener('input', () => { state.q = q.value.trim().toLowerCase(); render(); });
-  document.querySelector('#reset')!.addEventListener('click', () => {
-    state.vol = 'all'; state.theme = 'all'; state.q = ''; q.value = '';
+  function search() {
+    const { terms, read } = readQuery(q.value, texts);
+    state.terms = terms;
+    note.hidden = !read;
+    note.textContent = read ? `Показани са резултати за „${read}“.` : '';
     render();
+  }
+  q.addEventListener('input', search);
+  document.querySelector('#reset')!.addEventListener('click', () => {
+    state.vol = 'all'; state.theme = 'all'; q.value = '';
+    search();
   });
 </script>
